@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f5fbf">
+<title>Deutsch A2 – Spiel</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <span class="brand">Deutsch A2</span>
+  <a class="tab" href="index.html">Notizen</a>
+  <a class="tab on" href="spiel.html">Spiel</a>
+</header>
+<main id="app"></main>
+<script src="data.js"></script>
+<script>
+// ---------- pomocné ----------
+const $app=document.getElementById('app');
+const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const pick=(a,n)=>shuffle(a).slice(0,n);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const norm=s=>s.toLowerCase().replace(/\s+/g,' ').replace(/[.!?]/g,'').trim();
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){localStorage.setItem(k,JSON.stringify(v))}};
+const DAY=864e5;
+
+// Karty pro kartičky a kvíz: {id, de, cz}
+const CARDS=[
+  ...NOUNS.map(n=>({id:'n:'+n[1],de:n[0]+' '+n[1],cz:n[2]})),
+  ...WORDS.map(w=>({id:'w:'+w[0],de:w[0],cz:w[1]})),
+  ...ADJ.map(a=>({id:'a:'+a[0],de:a[0],cz:a[1]})),
+  ...VERBS.map(v=>({id:'v:'+v[0],de:v[0],cz:v[4]})),
+];
+
+function header(title,sub){return `<button class="back" onclick="home()">← Zpět</button><h1>${title}</h1>${sub?`<p class="lead">${sub}</p>`:''}`}
+
+// ---------- menu ----------
+function home(){
+  const srs=store.get('srs',{}); const now=Date.now();
+  const due=CARDS.filter(c=>srs[c.id]&&srs[c.id].due<=now).length;
+  const learned=Object.values(srs).filter(s=>s.box>=3).length;
+  const best=store.get('best',{});
+  $app.innerHTML=`
+  <h1>Spiel – procvičování</h1>
+  <p class="lead">Všechno ze sešitu: ${NOUNS.length} podstatných jmen, ${VERBS.length} sloves, ${ADJ.length} párů přídavných jmen, ${WORDS.length} výrazů. Postup se ukládá v tomto telefonu.</p>
+  <div class="modes">
+    <button class="mode" onclick="flash()"><b>🧠 Kartičky</b><span>Opakování s rozestupy. K opakování: ${due} · umím: ${learned}</span></button>
+    <button class="mode" onclick="artikel()"><b>🎨 der / die / das</b><span>Uhodni člen. Rekord: ${best.artikel||0}</span></button>
+    <button class="mode" onclick="quiz()"><b>⚡ Kvíz</b><span>4 možnosti, CZ ↔ DE. Rekord: ${best.quiz||0}</span></button>
+    <button class="mode" onclick="perfekt()"><b>✍️ Perfekt</b><span>hat / ist + příčestí, psaní</span></button>
+    <button class="mode" onclick="paare()"><b>🃏 Páry</b><span>Spoj německé a české slovo</span></button>
+    <button class="mode" onclick="praep()"><b>📍 Předložky</b><span>Dativ, Akkusativ nebo oboje?</span></button>
+  </div>
+  <p class="lead" style="font-size:14px">Tip: nejlépe funguje krátké denní opakování (5–10 min). Hra je postavená na aktivním vybavování a opakování s rozestupy – zapomenutá slova se vracejí častěji.</p>`;
+  scrollTo(0,0);
+}
+
+// ---------- 1. Kartičky (Leitner) ----------
+const INTERVALS=[0,0,1,3,7,16,35]; // dny podle krabičky 0..6
+function flash(){
+  const srs=store.get('srs',{}); const now=Date.now();
+  let due=shuffle(CARDS.filter(c=>srs[c.id]&&srs[c.id].due<=now));
+  const fresh=shuffle(CARDS.filter(c=>!srs[c.id])).slice(0,Math.max(0,12-due.length));
+  let queue=[...due.slice(0,20),...fresh];
+  let done=0,ok=0,dir=store.get('flashDir','cz'); const tried=new Set();
+  if(!queue.length){$app.innerHTML=header('🧠 Kartičky')+`<div class="panel"><div class="prompt">Hotovo na dnes! 🎉</div><div class="sub">Všechna slova jsou naplánovaná na později.</div><div class="btns"><button class="b primary" onclick="home()">Zpět do menu</button></div></div>`;return}
+  function show(){
+    if(!queue.length){
+      $app.innerHTML=header('🧠 Kartičky')+`<div class="panel"><div class="prompt">Hotovo! ✔</div><div class="sub">${ok} z ${done} napoprvé správně.</div><div class="btns two"><button class="b primary" onclick="flash()">Další kolo</button><button class="b" onclick="home()">Menu</button></div></div>`;return}
+    const c=queue[0]; const s=srs[c.id]||{box:0};
+    const q=dir==='cz'?c.cz:c.de, a=dir==='cz'?c.de:c.cz;
+    $app.innerHTML=header('🧠 Kartičky','Řekni odpověď nahlas, pak ji odkryj a buď k sobě upřímný/á.')+`
+    <div class="stats"><span>Zbývá: ${queue.length}</span><span>Krabička ${s.box}/6</span>
+      <span><select id="dir"><option value="cz">CZ → DE</option><option value="de">DE → CZ</option></select></span></div>
+    <div class="panel"><div class="sub">${dir==='cz'?'Jak se to řekne německy?':'Co to znamená česky?'}</div>
+      <div class="prompt">${esc(q)}</div><div class="sub" id="ans">&nbsp;</div>
+      <div class="btns" id="act"><button class="b primary" id="reveal">Ukázat odpověď</button></div></div>`;
+    const sel=document.getElementById('dir'); sel.value=dir;
+    sel.onchange=()=>{dir=sel.value;store.set('flashDir',dir);show()};
+    document.getElementById('reveal').onclick=()=>{
+      document.getElementById('ans').innerHTML=`<span class="prompt" style="font-size:24px;color:var(--accent)">${colorArt(a)}</span>`;
+      document.getElementById('act').className='btns two';
+      document.getElementById('act').innerHTML=`<button class="b badb" id="no">✗ Nevěděl/a</button><button class="b good" id="yes">✓ Věděl/a</button>`;
+      document.getElementById('yes').onclick=()=>grade(true);
+      document.getElementById('no').onclick=()=>grade(false);
+    };
+  }
+  function grade(good){
+    const c=queue.shift(); const s=srs[c.id]||{box:0};
+    if(!tried.has(c.id)){tried.add(c.id); done++; if(good)ok++;}
+    if(good){s.box=Math.min(6,(s.box||0)+1)} else {s.box=1; queue.splice(Math.min(3,queue.length),0,c)}
+    s.due=Date.now()+INTERVALS[s.box]*DAY;
+    srs[c.id]={box:s.box,due:s.due}; store.set('srs',srs);
+    show();
+  }
+  show();
+}
+function colorArt(s){return esc(s).replace(/^(der|die|das) /,(m,g)=>`<span class="g-${g}">${g}</span> `)}
+
+// ---------- 2. der/die/das ----------
+function artikel(){
+  let streak=0,score=0,round=0; const N=20; const items=pick(NOUNS,N);
+  function show(){
+    if(round>=items.length)return end();
+    const n=items[round];
+    $app.innerHTML=header('🎨 der / die / das')+`
+      <div class="stats"><span>${round+1}/${items.length}</span><span>Body: ${score}</span><span>Série: ${streak} 🔥</span></div>
+      <div class="panel"><div class="prompt">${esc(n[1])}</div><div class="sub">${esc(n[2])}</div>
+      <div class="btns three"><button class="b der" data-g="der">der</button><button class="b die" data-g="die">die</button><button class="b das" data-g="das">das</button></div>
+      <div class="feedback" id="fb"></div></div>`;
+    $app.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>answer(b.dataset.g,b));
+  }
+  function answer(g,btn){
+    const n=items[round]; const fb=document.getElementById('fb');
+    $app.querySelectorAll('[data-g]').forEach(b=>b.disabled=true);
+    if(g===n[0]){if(round<N)score++;streak++;fb.className='feedback ok';fb.innerHTML=`✓ ${colorArt(n[0]+' '+n[1])}`;setTimeout(next,650)}
+    else{streak=0;btn.classList.add('wrong');fb.className='feedback no';fb.innerHTML=`✗ Správně: ${colorArt(n[0]+' '+n[1])}`;items.push(n);setTimeout(next,1500)}
+  }
+  function next(){round++;show()}
+  function end(){
+    const best=store.get('best',{}); if(score>(best.artikel||0)){best.artikel=score;store.set('best',best)}
+    $app.innerHTML=header('🎨 der / die / das')+`<div class="panel"><div class="prompt">${score} / ${N}</div><div class="sub">Chybná slova se vracela znovu na konec.</div><div class="btns two"><button class="b primary" onclick="artikel()">Znovu</button><button class="b" onclick="home()">Menu</button></div></div>`;
+  }
+  show();
+}
+
+// ---------- 3. Kvíz ----------
+function quiz(){
+  let score=0,lives=3,cur;
+  function show(){
+    if(lives<=0)return end();
+    cur=CARDS[Math.random()*CARDS.length|0];
+    const toDe=Math.random()<.5;
+    const pool=CARDS.filter(c=>c.id[0]===cur.id[0]&&c!==cur);
+    const opts=shuffle([cur,...pick(pool,3)]);
+    $app.innerHTML=header('⚡ Kvíz')+`
+      <div class="stats"><span>Body: ${score}</span><span>${'❤️'.repeat(lives)}${'🤍'.repeat(3-lives)}</span></div>
+      <div class="panel"><div class="sub">${toDe?'Vyber německy':'Vyber česky'}</div>
+      <div class="prompt">${toDe?esc(cur.cz):colorArt(cur.de)}</div>
+      <div class="btns">${opts.map((o,i)=>`<button class="b" data-i="${i}">${toDe?colorArt(o.de):esc(o.cz)}</button>`).join('')}</div>
+      <div class="feedback" id="fb"></div></div>`;
+    $app.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{
+      const o=opts[+b.dataset.i];
+      $app.querySelectorAll('[data-i]').forEach(x=>{x.disabled=true;if(opts[+x.dataset.i]===cur)x.classList.add('right')});
+      if(o===cur){score++;setTimeout(show,550)}
+      else{lives--;b.classList.add('wrong');document.getElementById('fb').className='feedback no';document.getElementById('fb').innerHTML=`${colorArt(cur.de)} = ${esc(cur.cz)}`;setTimeout(show,1600)}
+    });
+  }
+  function end(){
+    const best=store.get('best',{}); const rec=score>(best.quiz||0); if(rec){best.quiz=score;store.set('best',best)}
+    $app.innerHTML=header('⚡ Kvíz')+`<div class="panel"><div class="prompt">${score} bodů</div><div class="sub">${rec?'Nový rekord! 🏆':'Rekord: '+(best.quiz||0)}</div><div class="btns two"><button class="b primary" onclick="quiz()">Znovu</button><button class="b" onclick="home()">Menu</button></div></div>`;
+  }
+  show();
+}
+
+// ---------- 4. Perfekt ----------
+function perfekt(){
+  let round=0,score=0; const N=10; const items=pick(VERBS,N);
+  function show(){
+    if(round>=N)return end();
+    const v=items[round];
+    $app.innerHTML=header('✍️ Perfekt','Napiš Perfekt: „hat/ist + příčestí“.')+`
+      <div class="stats"><span>${round+1}/${N}</span><span>Body: ${score}</span></div>
+      <div class="panel"><div class="sub">${esc(v[4])}</div><div class="prompt">${esc(v[0])}</div>
+      <div class="sub">er …</div>
+      <input class="answer" id="inp" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="hat gemacht">
+      <div class="umlauts">${['ä','ö','ü','ß'].map(u=>`<button data-u="${u}">${u}</button>`).join('')}</div>
+      <div class="btns two"><button class="b" id="skip">Nevím</button><button class="b primary" id="chk">Zkontrolovat</button></div>
+      <div class="feedback" id="fb"></div></div>`;
+    const inp=document.getElementById('inp');
+    $app.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{inp.value+=b.dataset.u;inp.focus()});
+    inp.addEventListener('keydown',e=>{if(e.key==='Enter')check()});
+    document.getElementById('chk').onclick=check;
+    document.getElementById('skip').onclick=()=>reveal(false);
+    inp.focus();
+  }
+  function check(){
+    const v=items[round]; const want=norm(v[3].replace(/^er /,''));
+    const got=norm(document.getElementById('inp').value.replace(/^er /i,''));
+    if(!got)return;
+    if(got===want){score++;reveal(true)}
+    else{
+      const fb=document.getElementById('fb');
+      const [aux,part]=want.split(' ');
+      let hint=got.endsWith(part)?'Příčestí je správně, ale pomocné sloveso ne (hat/ist).':(got.startsWith(aux)?'Pomocné sloveso je správně, příčestí ne.':'');
+      reveal(false,hint);
+    }
+  }
+  function reveal(good,hint=''){
+    const v=items[round]; const fb=document.getElementById('fb');
+    fb.className='feedback '+(good?'ok':'no');
+    fb.innerHTML=(good?'✓ ':'✗ ')+esc(v[3])+(hint?`<div class="sub">${hint}</div>`:'')+`<div class="sub">Präteritum: ${esc(v[2])}</div>`;
+    $app.querySelector('.btns').innerHTML=`<button class="b primary" id="nx" style="grid-column:1/-1">Další →</button>`;
+    document.getElementById('nx').onclick=()=>{round++;show()};
+  }
+  function end(){
+    $app.innerHTML=header('✍️ Perfekt')+`<div class="panel"><div class="prompt">${score} / ${N}</div><div class="sub">Pamatuj: pohyb a změna stavu (gehen, fahren, kommen, werden…) → <b>ist</b>.</div><div class="btns two"><button class="b primary" onclick="perfekt()">Znovu</button><button class="b" onclick="home()">Menu</button></div></div>`;
+  }
+  show();
+}
+
+// ---------- 5. Páry ----------
+function paare(){
+  const set=pick(CARDS.filter(c=>c.id[0]==='n'||c.id[0]==='w'),6);
+  const tiles=shuffle(set.flatMap((c,i)=>[{i,t:c.de,de:true},{i,t:c.cz}]));
+  let sel=null,found=0,tries=0; const t0=Date.now();
+  $app.innerHTML=header('🃏 Páry','Ťukni na německé slovo a jeho český význam.')+`<div class="stats"><span id="st">Nalezeno: 0/6</span><span id="tr">Pokusy: 0</span></div><div class="grid-mem">${tiles.map((x,k)=>`<button data-k="${k}">${x.de?colorArt(x.t):esc(x.t)}</button>`).join('')}</div>`;
+  $app.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{
+    const x=tiles[+b.dataset.k];
+    if(sel===b){b.classList.remove('sel');sel=null;return}
+    if(!sel){sel=b;b.classList.add('sel');return}
+    const y=tiles[+sel.dataset.k]; tries++;
+    if(x.i===y.i&&x.de!==y.de){b.classList.add('done');sel.classList.add('done');found++}
+    else{[b,sel].forEach(e=>{e.classList.add('shake');setTimeout(()=>e.classList.remove('shake'),300)})}
+    sel.classList.remove('sel');sel=null;
+    document.getElementById('st').textContent=`Nalezeno: ${found}/6`;document.getElementById('tr').textContent=`Pokusy: ${tries}`;
+    if(found===6)setTimeout(()=>{$app.innerHTML=header('🃏 Páry')+`<div class="panel"><div class="prompt">Hotovo! 🎉</div><div class="sub">${tries} pokusů · ${Math.round((Date.now()-t0)/1000)} s</div><div class="btns two"><button class="b primary" onclick="paare()">Znovu</button><button class="b" onclick="home()">Menu</button></div></div>`},400);
+  });
+}
+
+// ---------- 6. Předložky ----------
+function praep(){
+  let round=0,score=0; const items=shuffle(PREPS); const N=items.length;
+  const opts=['Dativ','Akkusativ','Dativ + Akkusativ'];
+  function show(){
+    if(round>=N)return end();
+    const p=items[round];
+    $app.innerHTML=header('📍 Předložky','Se kterým pádem se předložka pojí?')+`
+      <div class="stats"><span>${round+1}/${N}</span><span>Body: ${score}</span></div>
+      <div class="panel"><div class="prompt">${esc(p[0])}</div><div class="sub">${esc(p[1])}</div>
+      <div class="btns">${opts.map(o=>`<button class="b" data-o="${o}">${o==='Dativ + Akkusativ'?'oboje (wo? / wohin?)':o}</button>`).join('')}</div>
+      <div class="feedback" id="fb"></div></div>`;
+    $app.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{
+      $app.querySelectorAll('[data-o]').forEach(x=>{x.disabled=true;if(x.dataset.o===p[2])x.classList.add('right')});
+      const fb=document.getElementById('fb');
+      if(b.dataset.o===p[2]){score++;fb.className='feedback ok';fb.textContent='✓';setTimeout(()=>{round++;show()},600)}
+      else{b.classList.add('wrong');fb.className='feedback no';fb.textContent='✗ '+p[0]+' → '+p[2];setTimeout(()=>{round++;show()},1500)}
+    });
+  }
+  function end(){
+    $app.innerHTML=header('📍 Předložky')+`<div class="panel"><div class="prompt">${score} / ${N}</div><div class="sub">Wo? (kde) → Dativ · Wohin? (kam) → Akkusativ</div><div class="btns two"><button class="b primary" onclick="praep()">Znovu</button><button class="b" onclick="home()">Menu</button></div></div>`;
+  }
+  show();
+}
+
+home();
+</script>
+</body>
+</html>
