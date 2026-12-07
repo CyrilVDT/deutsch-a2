@@ -43,14 +43,15 @@ function home(){
   const best=store.get('best',{});
   $app.innerHTML=`
   <h1>Spiel – procvičování</h1>
-  <p class="lead">Všechno ze sešitu: ${NOUNS.length} podstatných jmen, ${VERBS.length} sloves, ${ADJ.length} párů přídavných jmen, ${WORDS.length} výrazů. Postup se ukládá v tomto telefonu.</p>
+  <p class="lead">Všechno ze sešitu: ${NOUNS.length} podstatných jmen, ${VERBS.length} nepravidelných sloves, ${ADJ.length} párů přídavných jmen, ${WORDS.length} výrazů. Postup se ukládá v tomto telefonu.</p>
   <div class="modes">
+    <button class="mode" onclick="faelle()" style="grid-column:1/-1;border:2px solid var(--accent)"><b>📐 Pády v praxi</b><span>Krok za krokem: který pád → správný člen (den, dem, im, zur…). S vysvětlením každé chyby.</span></button>
     <button class="mode" onclick="flash()"><b>🧠 Kartičky</b><span>Opakování s rozestupy. K opakování: ${due} · umím: ${learned}</span></button>
     <button class="mode" onclick="artikel()"><b>🎨 der / die / das</b><span>Uhodni člen. Rekord: ${best.artikel||0}</span></button>
     <button class="mode" onclick="quiz()"><b>⚡ Kvíz</b><span>4 možnosti, CZ ↔ DE. Rekord: ${best.quiz||0}</span></button>
     <button class="mode" onclick="perfekt()"><b>✍️ Perfekt</b><span>hat / ist + příčestí, psaní</span></button>
     <button class="mode" onclick="paare()"><b>🃏 Páry</b><span>Spoj německé a české slovo</span></button>
-    <button class="mode" onclick="praep()"><b>📍 Předložky</b><span>Dativ, Akkusativ nebo oboje?</span></button>
+    <button class="mode" onclick="praep()"><b>📍 Předložky</b><span>Rychlý test: Dativ, Akkusativ nebo oboje?</span></button>
   </div>
   <p class="lead" style="font-size:14px">Tip: nejlépe funguje krátké denní opakování (5–10 min). Hra je postavená na aktivním vybavování a opakování s rozestupy – zapomenutá slova se vracejí častěji.</p>`;
   scrollTo(0,0);
@@ -155,19 +156,23 @@ function quiz(){
 }
 
 // ---------- 4. Perfekt ----------
-function perfekt(){
-  let round=0,score=0; const N=10; const items=pick(VERBS,N);
+function perfekt(setName){
+  setName=setName||store.get('perfSet','a2'); store.set('perfSet',setName);
+  const pool=setName==='all'?VERBS:VERBS.filter(v=>A2_VERBS.has(v[0]));
+  let round=0,score=0; const N=10; const items=pick(pool,N);
   function show(){
     if(round>=N)return end();
-    const v=items[round];
+    const v=items[round]; const subj=v[3].split(' ')[0];
     $app.innerHTML=header('✍️ Perfekt','Napiš Perfekt: „hat/ist + příčestí“.')+`
-      <div class="stats"><span>${round+1}/${N}</span><span>Body: ${score}</span></div>
+      <div class="stats"><span>${round+1}/${N}</span><span>Body: ${score}</span>
+        <span><select id="set"><option value="a2">★ Základní A2 (${VERBS.filter(v=>A2_VERBS.has(v[0])).length})</option><option value="all">Všechna slovesa (${VERBS.length})</option></select></span></div>
       <div class="panel"><div class="sub">${esc(v[4])}</div><div class="prompt">${esc(v[0])}</div>
-      <div class="sub">er …</div>
+      <div class="sub">${esc(v[1])} → ${subj} …</div>
       <input class="answer" id="inp" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="hat gemacht">
       <div class="umlauts">${['ä','ö','ü','ß'].map(u=>`<button data-u="${u}">${u}</button>`).join('')}</div>
-      <div class="btns two"><button class="b" id="skip">Nevím</button><button class="b primary" id="chk">Zkontrolovat</button></div>
+      <div class="btns two" id="pbtns"><button class="b" id="skip">Nevím</button><button class="b primary" id="chk">Zkontrolovat</button></div>
       <div class="feedback" id="fb"></div></div>`;
+    const sel=document.getElementById('set'); sel.value=setName; sel.onchange=()=>perfekt(sel.value);
     const inp=document.getElementById('inp');
     $app.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{inp.value+=b.dataset.u;inp.focus()});
     inp.addEventListener('keydown',e=>{if(e.key==='Enter')check()});
@@ -176,14 +181,17 @@ function perfekt(){
     inp.focus();
   }
   function check(){
-    const v=items[round]; const want=norm(v[3].replace(/^er /,''));
-    const got=norm(document.getElementById('inp').value.replace(/^er /i,''));
+    const v=items[round];
+    const full=norm(v[3].replace(/^(er|sie|es) /,''));           // "hat gelegen" nebo "hat/ist gelegen"
+    const [auxes,part]=full.split(' '); const okAux=auxes.split('/');
+    const got=norm(document.getElementById('inp').value.replace(/^(er|sie|es) /i,''));
     if(!got)return;
-    if(got===want){score++;reveal(true)}
+    const [ga,gp]=got.split(' ');
+    if(okAux.includes(ga)&&gp===part&&got.split(' ').length===2){score++;reveal(true)}
     else{
-      const fb=document.getElementById('fb');
-      const [aux,part]=want.split(' ');
-      let hint=got.endsWith(part)?'Příčestí je správně, ale pomocné sloveso ne (hat/ist).':(got.startsWith(aux)?'Pomocné sloveso je správně, příčestí ne.':'');
+      let hint='';
+      if(gp===part&&!okAux.includes(ga)) hint='Příčestí je správně, ale pomocné sloveso ne. Pohyb / změna stavu → ist, jinak hat.';
+      else if(okAux.includes(ga)) hint='Pomocné sloveso je správně, příčestí ne.';
       reveal(false,hint);
     }
   }
@@ -191,7 +199,8 @@ function perfekt(){
     const v=items[round]; const fb=document.getElementById('fb');
     fb.className='feedback '+(good?'ok':'no');
     fb.innerHTML=(good?'✓ ':'✗ ')+esc(v[3])+(hint?`<div class="sub">${hint}</div>`:'')+`<div class="sub">Präteritum: ${esc(v[2])}</div>`;
-    $app.querySelector('.btns').innerHTML=`<button class="b primary" id="nx" style="grid-column:1/-1">Další →</button>`;
+    document.getElementById('pbtns').className='btns';
+    document.getElementById('pbtns').innerHTML=`<button class="b primary" id="nx">Další →</button>`;
     document.getElementById('nx').onclick=()=>{round++;show()};
   }
   function end(){
@@ -240,6 +249,114 @@ function praep(){
   }
   function end(){
     $app.innerHTML=header('📍 Předložky')+`<div class="panel"><div class="prompt">${score} / ${N}</div><div class="sub">Wo? (kde) → Dativ · Wohin? (kam) → Akkusativ</div><div class="btns two"><button class="b primary" onclick="praep()">Znovu</button><button class="b" onclick="home()">Menu</button></div></div>`;
+  }
+  show();
+}
+
+// ---------- 7. Pády v praxi ----------
+const ART={def:{m:{Nom:'der',Akk:'den',Dat:'dem'},f:{Nom:'die',Akk:'die',Dat:'der'},n:{Nom:'das',Akk:'das',Dat:'dem'}},
+           ind:{m:{Nom:'ein',Akk:'einen',Dat:'einem'},f:{Nom:'eine',Akk:'eine',Dat:'einer'},n:{Nom:'ein',Akk:'ein',Dat:'einem'}}};
+const CONTR={'in dem':'im','in das':'ins','an dem':'am','an das':'ans','zu dem':'zum','zu der':'zur','bei dem':'beim','von dem':'vom'};
+const GNAME={m:'mužský rod',f:'ženský rod',n:'střední rod'};
+const CNAME={Akk:'Akkusativ (4. pád)',Dat:'Dativ (3. pád)'};
+const PREP_CASE=Object.fromEntries(PREPS.map(p=>[p[0],p[2]]));
+function joinPrep(p,a){const s=(p?p+' ':'')+a; return CONTR[s]||s}
+function caseOf(it){
+  const [,p,,,,cue]=it;
+  if(cue==='wo')return 'Dat'; if(cue==='wohin'||cue==='obj')return 'Akk'; if(cue.startsWith('dat:'))return 'Dat';
+  return PREP_CASE[p]==='Dativ'?'Dat':'Akk';
+}
+function reason(it){
+  const [,p,,,,cue]=it;
+  if(cue==='wo')return `<b>${p}</b> má 3. i 4. pád. Ptáme se <b>Wo? (kde?)</b>: místo, žádný pohyb → <b>Dativ</b>.`;
+  if(cue==='wohin')return `<b>${p}</b> má 3. i 4. pád. Ptáme se <b>Wohin? (kam?)</b>: pohyb, směr → <b>Akkusativ</b>.`;
+  if(cue==='obj')return `Bez předložky. Je to přímý předmět (<b>koho? co?</b>) → <b>Akkusativ</b>.`;
+  if(cue.startsWith('dat:'))return `Sloveso <b>${cue.slice(4)}</b> se pojí s <b>Dativem</b> (komu?).`;
+  return PREP_CASE[p]==='Dativ'?`<b>${p}</b> se pojí vždy s <b>Dativem</b> (aus, bei, mit, nach, seit, von, zu, gegenüber).`
+                               :`<b>${p}</b> se pojí vždy s <b>Akkusativem</b> (durch, für, gegen, ohne, um, bis).`;
+}
+function caseRules(){
+  return `<div class="tw"><table>
+  <tr><th>Pád</th><th>m</th><th>f</th><th>n</th><th>mn. č.</th></tr>
+  <tr><td><b>Nominativ</b><br><small>kdo? co?</small></td><td>der / ein</td><td>die / eine</td><td>das / ein</td><td>die / –</td></tr>
+  <tr><td><b>Akkusativ</b><br><small>koho? co? kam?</small></td><td><b style="color:var(--bad)">den / einen</b></td><td>die / eine</td><td>das / ein</td><td>die / –</td></tr>
+  <tr><td><b>Dativ</b><br><small>komu? kde?</small></td><td><b style="color:var(--bad)">dem / einem</b></td><td><b style="color:var(--bad)">der / einer</b></td><td><b style="color:var(--bad)">dem / einem</b></td><td><b style="color:var(--bad)">den</b> + -n</td></tr>
+  </table></div>
+  <p style="text-align:left">💡 V Akkusativu se mění <b>jen mužský rod</b>: der → den, ein → einen. V Dativu je to vždy <b>-m</b> (m, n) nebo <b>-r</b> (f).</p>
+  <ol style="text-align:left">
+   <li><b>Najdi předložku nebo sloveso.</b></li>
+   <li><b>Urči pád:</b><br>
+     vždy Dativ: <b>aus, bei, mit, nach, seit, von, zu</b>, gegenüber<br>
+     vždy Akkusativ: <b>durch, für, gegen, ohne, um</b>, bis<br>
+     oboje: <b>in, an, auf, über, unter, vor, hinter, neben, zwischen</b> → <b>Wo?</b> (kde) = Dativ · <b>Wohin?</b> (kam) = Akkusativ<br>
+     bez předložky: přímý předmět (koho? co?) = Akkusativ · helfen, danken, gehören, gefallen = Dativ</li>
+   <li><b>Urči rod</b> podstatného jména a vyber člen z tabulky.</li>
+  </ol>
+  <p style="text-align:left">Stažené tvary: in + dem = <b>im</b>, in + das = <b>ins</b>, an + dem = <b>am</b>, an + das = <b>ans</b>, zu + dem = <b>zum</b>, zu + der = <b>zur</b>, bei + dem = <b>beim</b>, von + dem = <b>vom</b>.</p>`;
+}
+function faelle(){
+  $app.innerHTML=header('📐 Pády v praxi','Ne jen „který pád“, ale i správný tvar členu. Nejdřív pravidla:')+
+    `<div class="panel">${caseRules()}<div class="btns two"><button class="b" onclick="home()">Menu</button><button class="b primary" onclick="faelleRun()">Začít cvičit →</button></div></div>`;
+  scrollTo(0,0);
+}
+function faelleRun(){
+  const N=12; let queue=pick(CASE_ITEMS,N); const retried=new Set();
+  let pts=0,max=0,step=1,cur; const stats=store.get('caseStats',{});
+  function blank(it,fill){if(fill&&it[0].startsWith('___'))fill=fill[0].toUpperCase()+fill.slice(1);return esc(it[0]).replace('___',fill?`<u style="color:var(--accent)">${esc(fill)}</u>`:'<span style="border-bottom:3px solid var(--accent);padding:0 26px"></span>')}
+  function show(){
+    if(!queue.length)return end();
+    cur=queue[0]; step=1;
+    const [s,p,t,g,noun]=cur; const nom=ART[t][g].Nom;
+    $app.innerHTML=header('📐 Pády v praxi')+`
+      <div class="stats"><span>Zbývá: ${queue.length}</span><span>Body: ${pts}/${max}</span><button class="back" style="padding:0" onclick="faelle()">📘 Pravidla</button></div>
+      <div class="panel"><div class="prompt" style="font-size:23px">${blank(cur)}</div>
+      <div class="sub">${esc(cur[6])}</div>
+      <div class="sub">Podstatné jméno: <span class="g-${ART.def[g].Nom}">${ART.def[g].Nom}</span> ${esc(noun)} (${GNAME[g]})${p?` · předložka: <b>${p}</b>`:''}</div>
+      <div class="sub" style="margin-top:12px"><b>Krok 1:</b> Který pád?</div>
+      <div class="btns two" id="cb"><button class="b" data-c="Dat">3. pád<br><small>Dativ</small></button><button class="b" data-c="Akk">4. pád<br><small>Akkusativ</small></button></div>
+      <div class="feedback" id="fb"></div><div id="step2"></div></div>`;
+    $app.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>pickCase(b));
+  }
+  function pickCase(btn){
+    const c=caseOf(cur); const ok=btn.dataset.c===c; max++; if(ok)pts++;
+    $app.querySelectorAll('[data-c]').forEach(x=>{x.disabled=true;if(x.dataset.c===c)x.classList.add('right')});
+    if(!ok)btn.classList.add('wrong');
+    cur.caseWrong=!ok;
+    const fb=document.getElementById('fb'); fb.className='feedback '+(ok?'ok':'no');
+    fb.innerHTML=`<div style="font-weight:400;font-size:15px;text-align:left">${ok?'✓ ':'✗ '}${reason(cur)}</div>`;
+    // krok 2
+    const [,p,t,g]=cur; const right=joinPrep(p,ART[t][g][c]);
+    const forms=t==='def'?['der','die','das','den','dem']:['ein','eine','einen','einem','einer'];
+    const others=shuffle(forms.map(a=>joinPrep(p,a)).filter(x=>x!==right)).filter((x,i,a)=>a.indexOf(x)===i).slice(0,3);
+    const opts=shuffle([right,...others]);
+    document.getElementById('step2').innerHTML=`<div class="sub" style="margin-top:14px"><b>Krok 2:</b> Doplň správný tvar (${CNAME[c]}):</div>
+      <div class="btns two">${opts.map(o=>`<button class="b" data-f="${esc(o)}">${esc(o)}</button>`).join('')}</div><div class="feedback" id="fb2"></div>`;
+    document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>pickForm(b,right,c));
+  }
+  function pickForm(btn,right,c){
+    const ok=btn.dataset.f===right; max++; if(ok)pts++;
+    document.querySelectorAll('[data-f]').forEach(x=>{x.disabled=true;if(x.dataset.f===right)x.classList.add('right')});
+    if(!ok)btn.classList.add('wrong');
+    const [s,p,t,g,noun]=cur; const a=ART[t][g];
+    const key=p||(cur[5].startsWith('dat:')?cur[5].slice(4):'bez předložky');
+    const st=stats[key]||{ok:0,bad:0}; (ok&&!cur.caseWrong)?st.ok++:st.bad++; stats[key]=st; store.set('caseStats',stats);
+    const contr=CONTR[(p?p+' ':'')+a[c]];
+    document.getElementById('fb2').className='feedback '+(ok?'ok':'no');
+    document.getElementById('fb2').innerHTML=`${ok?'✓':'✗'} ${blank(cur,right)}
+      <div class="sub" style="font-weight:400;text-align:left;margin-top:8px">${GNAME[g]}: ${a.Nom} ${esc(noun)} → <b>${CNAME[c]}</b>: <b>${a[c]}</b> ${esc(noun)}${contr?` · ${p} + ${a[c]} = <b>${contr}</b>`:''}<br>
+      <small>Tabulka (${GNAME[g]}): Nom ${a.Nom} · Akk ${a.Akk} · Dat ${a.Dat}</small></div>
+      <div class="btns"><button class="b primary" id="nx">Další →</button></div>`;
+    const item=queue.shift();
+    if((!ok||cur.caseWrong)&&!retried.has(item)){retried.add(item);queue.splice(Math.min(4,queue.length),0,item)}
+    document.getElementById('nx').onclick=show;
+    document.getElementById('nx').scrollIntoView({behavior:'smooth',block:'center'});
+  }
+  function end(){
+    const weak=Object.entries(stats).filter(([,s])=>s.bad>0).sort((a,b)=>(b[1].bad/(b[1].ok+b[1].bad))-(a[1].bad/(a[1].ok+a[1].bad))).slice(0,5);
+    $app.innerHTML=header('📐 Pády v praxi')+`<div class="panel"><div class="prompt">${pts} / ${max}</div>
+      <div class="sub">Chybné věty se vracely znovu.</div>
+      ${weak.length?`<div class="sub" style="margin-top:12px;text-align:left"><b>Na co se zaměřit:</b><br>${weak.map(([k,s])=>`${esc(k)} (${PREP_CASE[k]||(k==='bez předložky'?'Akkusativ':'Dativ')}): ${s.bad}× chyba, ${s.ok}× správně`).join('<br>')}</div>`:''}
+      <div class="btns two"><button class="b primary" onclick="faelleRun()">Znovu</button><button class="b" onclick="home()">Menu</button></div></div>`;
   }
   show();
 }

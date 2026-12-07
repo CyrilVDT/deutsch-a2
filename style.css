@@ -67,3 +67,4 @@ input.answer{width:100%;font-size:20px;padding:12px;border-radius:12px;border:2p
 .boxes{display:flex;gap:4px;justify-content:center;margin:8px 0}
 .boxes i{display:inline-block;min-width:34px;padding:2px 6px;border-radius:6px;background:var(--bg);border:1px solid var(--line);font-style:normal;font-size:12px}
 select{font:inherit;font-size:15px;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+@media (max-width:420px){.panel{padding:12px}.panel table{font-size:14px}th,td{padding:7px 8px}}

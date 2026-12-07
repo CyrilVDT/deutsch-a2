@@ -66,6 +66,19 @@
 <tr><td><b>Wo? (kde) → Dativ<br>Wohin? (kam) → Akkusativ</b></td><td>an (na, u, k), auf (na), hinter (za), in (v, do), neben (vedle), über (nad, přes), unter (pod, mezi), vor (před), zwischen (mezi)</td></tr>
 </table></div>
 <p class="warn">⚠️ V sešitě je <b>über</b> v seznamu pro Akkusativ. Patří ale mezi předložky se 3. i 4. pádem: <i>Das Bild hängt über <b>dem</b> Sofa</i> (kde? → Dativ), <i>Er geht über <b>die</b> Brücke</i> (kam? → Akkusativ).</p>
+<h3>Členy v pádech</h3>
+<div class="tw"><table>
+<tr><th>Pád</th><th>m</th><th>f</th><th>n</th><th>mn. č.</th></tr>
+<tr><td><b>Nominativ</b> (kdo? co?)</td><td>der / ein</td><td>die / eine</td><td>das / ein</td><td>die</td></tr>
+<tr><td><b>Akkusativ</b> (koho? co? kam?)</td><td><b>den / einen</b></td><td>die / eine</td><td>das / ein</td><td>die</td></tr>
+<tr><td><b>Dativ</b> (komu? kde?)</td><td><b>dem / einem</b></td><td><b>der / einer</b></td><td><b>dem / einem</b></td><td><b>den</b> + -n</td></tr>
+</table></div>
+<ul>
+<li>V Akkusativu se mění <b>jen mužský rod</b>: der → den, ein → einen.</li>
+<li>Bez předložky: přímý předmět (koho? co?) → Akkusativ: <i>Ich trinke <b>den</b> Kaffee.</i> · helfen, danken, gehören, gefallen → Dativ: <i>Ich helfe <b>dem</b> Mann.</i></li>
+<li>Stažené tvary: in + dem = <b>im</b>, in + das = <b>ins</b>, an + dem = <b>am</b>, an + das = <b>ans</b>, zu + dem = <b>zum</b>, zu + der = <b>zur</b>, bei + dem = <b>beim</b>, von + dem = <b>vom</b>.</li>
+<li><i>Ich gehe <b>in die</b> Schule</i> (kam?) · <i>Ich bin <b>in der</b> Schule</i> (kde?)</li>
+</ul>
 <p>Slovíčka k tématu (dům, město, doprava, jídlo) jsou v <a href="#woerter">slovníčku</a> dole.</p>
 
 <h2 id="stunde">4. Hodina 9. 11. 2026: věty</h2>
@@ -144,7 +157,7 @@
 <p class="warn">⚠️ V sešitě je <i>angemacht</i>, to ale znamená „rozsvítila“.</p>
 
 <h2 id="verben">8. Nepravidelná slovesa</h2>
-<p class="lead">Nejčastější slovesa pro A2. Zelený řádek = Perfekt se <b>sein</b>.</p>
+<p class="lead">Všechna slovesa z výtisku (B–Z). ★ = základní pro A2 · zelený řádek = Perfekt se <b>sein</b>.</p>
 <input class="search" id="verbSearch" placeholder="Hledat sloveso… (německy nebo česky)">
 <div class="tw"><table id="verbTable"><tr><th>Infinitiv</th><th>Präsens</th><th>Präteritum</th><th>Perfekt</th><th>Česky</th></tr></table></div>
 
@@ -165,7 +178,7 @@ function renderVerbs(q=''){
   q=q.toLowerCase();
   const rows=VERBS.filter(v=>!q||v.join(' ').toLowerCase().includes(q)).map(v=>{
     const sein=v[3].includes(' ist ');
-    return `<tr${sein?' style="background:rgba(47,158,68,.10)"':''}><td><b>${v[0]}</b></td><td>${v[1]}</td><td>${v[2]}</td><td>${v[3]}</td><td>${v[4]}</td></tr>`;}).join('');
+    return `<tr${sein?' style="background:rgba(47,158,68,.10)"':''}><td><b>${A2_VERBS.has(v[0])?'★ ':''}${v[0]}</b></td><td>${v[1]}</td><td>${v[2]}</td><td>${v[3]}</td><td>${v[4]}</td></tr>`;}).join('');
   const t=document.getElementById('verbTable');
   t.innerHTML='<tr><th>Infinitiv</th><th>Präsens</th><th>Präteritum</th><th>Perfekt</th><th>Česky</th></tr>'+rows;
 }
